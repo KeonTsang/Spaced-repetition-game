@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Educational Game with Phaser</title>
+  <!-- Load Phaser 3 from CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3/dist/phaser.js"></script>
+  <link rel="stylesheet" type="text/css" href="../static/styles.css">
+  <style>
+    /* HUD styling */
+    #hud {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      font-family: 'Arial', sans-serif;
+      color: #ffffff;
+      pointer-events: none;
+    }
+    /* Container for question text */
+    #questionContainer {
+      background: rgba(0,0,0,0.5);
+      padding: 10px 20px;
+      border-radius: 10px;
+      display: inline-block;
+      max-width: 600px;
+      margin-bottom: 10px;
+    }
+    #questionText {
+      font-size: 24px;
+      margin: 0;
+      text-shadow: 1px 1px 3px #000;
+    }
+    /* Display points instead of timer */
+    #timerText, #progressText, #levelText {
+      font-size: 18px;
+      margin: 2px;
+      text-shadow: 1px 1px 2px #000;
+    }
+    /* Answer input styling */
+    #answerInput {
+      position: absolute;
+      top: 75%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 24px;
+      padding: 10px;
+      width: 300px;
+      text-align: center;
+      border: 2px solid #fff;
+      border-radius: 10px;
+    }
+    /* Popup styling */
+    #popup {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.7);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 2000;
+    }
+    #popupContent {
+      background: #fff;
+      padding: 30px;
+      border-radius: 15px;
+      text-align: center;
+      font-family: 'Arial', sans-serif;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    }
+    #popupContent p {
+      font-size: 24px;
+      margin-bottom: 20px;
+      color: black;
+    }
+    #popupContent button {
+      font-size: 20px;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 10px;
+      background-color: #4caf50;
+      color: #fff;
+      cursor: pointer;
+    }
+    /* Buttons styling */
+    #buttons {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      z-index: 1000;
+    }
+    #buttons button {
+      font-size: 18px;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 8px;
+      background-color: #2196f3;
+      color: #fff;
+      cursor: pointer;
+      margin-right: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container"></div>
+  <input type="text" id="answerInput" placeholder="Enter your answer" autocomplete="off" />
+  <div id="popup">
+    <div id="popupContent">
+      <p id="popupMessage"></p>
+      <!-- This button returns the user to the dashboard -->
+      <button id="restartButton">Return to Dashboard</button>
+    </div>
+  </div>
+  <div id="hud">
+    <div id="levelText">Level: </div>
+    <div id="questionContainer">
+      <div id="questionText">Loading question...</div>
+    </div>
+    <div id="timerText">Points: 0</div>
+    <div id="progressText">Question: 0/10 | Correct: 0</div>
+  </div>
+  <div id="buttons">
+    <a href="/dashboard"><button id="homebtn">Go to Dashboard</button></a>
+  </div>
+  <script>
+    // Check URL for review session parameter.
+    const urlParams = new URLSearchParams(window.location.search);
+    const isReviewSession = urlParams.get('reviewSession') === 'true';
+    
+    // -------------------------------
+    // MenuScene: Main Menu (only used if not in review session)
+    // -------------------------------
+    class MenuScene extends Phaser.Scene {
+      constructor() {
+        super("MenuScene");
+      }
+      preload() {}
+      create() {
+        document.getElementById('answerInput').style.display = 'none';
+        document.getElementById('hud').style.display = 'none';
+        document.getElementById('buttons').style.display = 'none';
+        this.cameras.main.setBackgroundColor("#000033");
+        this.add.text(400, 80, "Educational Game", { font: "48px Arial", fill: "#ffffff" }).setOrigin(0.5);
+        this.add.text(400, 150, "Select Level", { font: "36px Arial", fill: "#ffffff" }).setOrigin(0.5);
+        fetch('/get_progress', {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' }
+        })
+        .then(response => response.json())
+        .then(data => {
+          let unlockedLevel = data.current_level || 1;
+          const levels = [1, 2, 3];
+          levels.forEach((level, index) => {
+            let isUnlocked = level <= unlockedLevel;
+            let originalColor = isUnlocked ? "#ffffff" : "#888888";
+            let levelText = this.add.text(400, 220 + index * 80, "Level " + level, { font: "32px Arial", fill: originalColor }).setOrigin(0.5);
+            fetch(`/get_high_score?level_id=${level}`, {
+              method: 'GET',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' }
+            })
+            .then(response => response.json())
+            .then(data => {
+              let hs = data.high_score || 0;
+              levelText.setText("Level " + level + " (High Score: " + hs + ")");
+            })
+            .catch(err => {
+              console.error(err);
+              levelText.setText("Level " + level + " (High Score: 0)");
+            });
+            if (isUnlocked) {
+              levelText.setInteractive({ useHandCursor: true });
+              levelText.on("pointerover", function() { this.setFill("#FFD700"); });
+              levelText.on("pointerout", function() { this.setFill(originalColor); });
+              levelText.on("pointerdown", () => { this.scene.start("GameScene", { level: level }); });
+              levelText.on("pointerdown", () => { 
+              this.scene.start("GameScene", { level: level, world_id: 1 }); 
+});
+            }
+          });
+        })
+        .catch(error => {
+          console.error("Error fetching progress:", error);
+          const levels = [1, 2, 3];
+          levels.forEach((level, index) => {
+            let isUnlocked = (level === 1);
+            let originalColor = isUnlocked ? "#ffffff" : "#888888";
+            let levelText = this.add.text(400, 220 + index * 80, "Level " + level, { font: "32px Arial", fill: originalColor }).setOrigin(0.5);
+            fetch(`/get_high_score?level_id=${level}`, {
+              method: 'GET',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' }
+            })
+            .then(response => response.json())
+            .then(data => {
+              let hs = data.high_score || 0;
+              levelText.setText("Level " + level + " (High Score: " + hs + ")");
+            })
+            .catch(err => {
+              console.error(err);
+              levelText.setText("Level " + level + " (High Score: 0)");
+            });
+            if (isUnlocked) {
+              levelText.setInteractive({ useHandCursor: true });
+              levelText.on("pointerover", function() { this.setFill("#FFD700"); });
+              levelText.on("pointerout", function() { this.setFill(originalColor); });
+              levelText.on("pointerdown", () => { this.scene.start("GameScene", { level: level }); });
+              levelText.on("pointerdown", () => { 
+              this.scene.start("GameScene", { level: level, world_id: 1 }); 
+});
+            }
+          });
+        });
+      }
+    }
+    
+    // -------------------------------
+    // GameScene: Main Gameplay with Review Session Option
+    // -------------------------------
+    class GameScene extends Phaser.Scene {
+      constructor() {
+        super("GameScene");
+        this.questionsList = [];
+        this.currentQuestionIndex = 0;
+        this.correctCount = 0;
+        this.totalQuestions = 10;
+        this.reviewQuestions = [];
+        this.reviewQuestionIndex = 0;
+        this.mode = "level"; // default mode
+        this.sawSpeed = 200;
+        
+        // Flags.
+        this.questionAnswered = false;
+        this.collisionProcessed = false;
+        this.waitingForSawOff = false;
+        this.pendingJump = false;
+        this.incorrectAnswer = false;
+  
+        // Points system.
+        this.totalPoints = 0;
+        this.currentQuestionPoints = 0;
+        this.correctStreak = 0;
+      }
+      
+      init(data) {
+        if (isReviewSession) {
+          this.mode = "review";
+          console.log("Game started in review session mode.");
+        } else {
+          this.mode = "level";
+          this.currentLevel = data.level;
+          this.worldId = data.world_id || 1;
+        }
+      }
+      
+      preload() {
+        this.load.image('sunset', 'https://labs.phaser.io/assets/skies/sunset.png');
+        this.load.atlas('knight', 'https://labs.phaser.io/assets/animations/knight.png', 'https://labs.phaser.io/assets/animations/knight.json');
+        this.load.image('bomb', 'static/assets/saw0.png');
+        this.load.spritesheet('demon', 'static/assets/flyingdemon.png', { frameWidth: 48, frameHeight: 48 });
+        this.load.spritesheet('flyingbug', 'static/assets/flyingbug.png', { frameWidth: 83, frameHeight: 64 });
+      }
+      
+      create() {
+        this.background = this.add.tileSprite(0, 0, this.game.config.width, this.game.config.height, 'sunset').setOrigin(0, 0);
+  
+        document.getElementById('answerInput').style.display = 'block';
+        document.getElementById('hud').style.display = 'block';
+        document.getElementById('buttons').style.display = 'block';
+        if(this.mode === "review"){
+          document.getElementById('levelText').innerText = "Review Session";
+        } else {
+          document.getElementById('levelText').innerText = "Level: " + this.currentLevel;
+        }
+  
+        if(this.mode === "level"){
+          this.highScoreText = this.add.text(780, 10, "High Score: 0", { font: "18px Arial", fill: "#ffffff" }).setOrigin(1, 0);
+          fetch(`/get_high_score?level_id=${this.currentLevel}`, {
+            method: 'GET',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' }
+          })
+          .then(response => response.json())
+          .then(data => {
+            this.currentHighScore = data.high_score || 0;
+            this.highScoreText.setText("High Score: " + this.currentHighScore);
+          })
+          .catch(err => {
+            console.error(err);
+            this.currentHighScore = 0;
+          });
+        }
+  
+        this.player = this.physics.add.sprite(100, 350, 'knight');
+        this.player.setCollideWorldBounds(true);
+        this.player.setOrigin(0.5, 1);
+        this.player.setScale(2);
+        this.anims.create({
+          key: 'idle',
+          frames: this.anims.generateFrameNames('knight', { prefix: 'idle/frame', start: 0, end: 5, zeroPad: 4 }),
+          frameRate: 14,
+          repeat: -1
+        });
+        this.anims.create({
+          key: 'run',
+          frames: this.anims.generateFrameNames('knight', { prefix: 'run/frame', start: 0, end: 7, zeroPad: 4 }),
+          frameRate: 12,
+          repeat: -1
+        });
+        this.player.play('run');
+  
+        this.obstacle = this.physics.add.sprite(800, 370, 'bomb');
+        this.obstacle.setScale(0.6);
+        this.obstacle.setImmovable(true);
+        this.obstacle.body.allowGravity = false;
+        this.obstacle.setVelocityX(-this.sawSpeed);
+        this.obstacle.checkWorldBounds = true;
+        this.obstacle.outOfBoundsKill = true;
+        this.obstacle.body.setSize(40, this.obstacle.body.height);
+        this.obstacle.body.setOffset((this.obstacle.width * this.obstacle.scaleX - 40) / 2, 0);
+  
+        this.flyingEnemies = this.physics.add.group();
+        this.anims.create({
+          key: 'demonFly',
+          frames: this.anims.generateFrameNumbers('demon', { start: 0, end: 8 }),
+          frameRate: 10,
+          repeat: -1
+        });
+        this.anims.create({
+          key: 'bugFly',
+          frames: this.anims.generateFrameNumbers('flyingbug', { start: 0, end: 8 }),
+          frameRate: 10,
+          repeat: -1
+        });
+        this.spawnFlyingEnemies();
+  
+        this.physics.add.overlap(this.player, this.obstacle, this.onCollision, null, this);
+  
+        this.currentQuestion = {};
+        this.timeLeft = 10;
+        this.questionAnswered = false;
+        this.collisionProcessed = false;
+        this.waitingForSawOff = false;
+        this.pendingJump = false;
+        this.incorrectAnswer = false;
+        this.jumpTriggerDistance = 260;
+  
+        if(this.mode === "level"){
+          this.loadLevelQuestions();
+        } else {
+          this.loadReviewQuestions();
+        }
+      }
+      
+      update(time, delta) {
+        this.background.tilePositionX += 0.5;
+  
+        if (this.obstacle.x + this.obstacle.width < 0) {
+          if (this.waitingForSawOff) {
+            this.waitingForSawOff = false;
+            this.loadNextQuestion();
+          } else {
+            this.obstacle.x = 800;
+            this.obstacle.body.checkCollision.none = false;
+            this.obstacle.setVelocityX(-this.sawSpeed);
+          }
+        }
+  
+        this.flyingEnemies.getChildren().forEach(enemy => {
+          if (enemy.x + enemy.width < 0) {
+            enemy.destroy();
+          }
+        });
+        if (this.flyingEnemies.getChildren().length === 0) {
+          this.spawnFlyingEnemies();
+        }
+  
+        if (this.pendingJump && this.obstacle.x <= this.jumpTriggerDistance) {
+          this.player.setVelocityY(-400);
+          let pointsText = this.add.text(this.player.x, this.player.y - 50, `+${this.currentQuestionPoints}`, { font: "24px Arial", fill: "#00ff00" }).setOrigin(0.5);
+          this.tweens.add({
+            targets: pointsText,
+            y: pointsText.y - 50,
+            alpha: 0,
+            duration: 1000,
+            ease: 'Linear',
+            onComplete: () => pointsText.destroy()
+          });
+          this.pendingJump = false;
+        }
+      }
+      
+      scheduleNextFlyingEnemiesSpawn() {
+        let delay = Phaser.Math.Between(3000, 9000);
+        this.time.addEvent({
+          delay: delay,
+          callback: this.spawnFlyingEnemies,
+          callbackScope: this
+        });
+      }
+      
+      spawnFlyingEnemies() {
+        let count = Phaser.Math.Between(1, 3);
+        let minY = 30, maxY = 150;
+        let groupType = Phaser.Math.Between(0, 1) === 0 ? 'demon' : 'flyingbug';
+        let animKey = groupType === 'demon' ? 'demonFly' : 'bugFly';
+        for (let i = 0; i < count; i++) {
+          let enemy = this.flyingEnemies.create(800 + i * 70, Phaser.Math.Between(minY, maxY), groupType);
+          enemy.body.allowGravity = false;
+          if (groupType === 'demon') {
+            enemy.setFlipX(true);
+          }
+          enemy.setVelocityX(-100);
+          enemy.play(animKey);
+        }
+        this.scheduleNextFlyingEnemiesSpawn();
+      }
+      
+      loadLevelQuestions() {
+        fetch(`/get_question?level=${this.currentLevel}`)
+          .then(response => response.json())
+          .then(data => {
+            if (!data.questions || data.questions.length < this.totalQuestions) {
+              document.getElementById('questionText').innerText = "Not enough questions available for this level.";
+              return;
+            }
+            this.questionsList = this.shuffle(data.questions).slice(0, this.totalQuestions);
+            this.currentQuestionIndex = 0;
+            this.correctCount = 0;
+            this.mode = "level";
+            this.loadNextQuestion();
+          })
+          .catch(err => {
+            console.error("Error fetching questions:", err);
+            document.getElementById('questionText').innerText = "Error loading questions.";
+          });
+      }
+      
+      shuffle(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+      }
+      
+      loadNextQuestion() {
+        document.getElementById('timerText').innerText = "Points: " + this.totalPoints;
+        this.collisionProcessed = false;
+        this.questionAnswered = false;
+        this.waitingForSawOff = false;
+        this.incorrectAnswer = false;
+        document.getElementById('answerInput').disabled = false;
+        document.getElementById('answerInput').focus();
+        this.obstacle.x = 800;
+        this.obstacle.body.checkCollision.none = false;
+        
+        if (this.mode === "level") {
+          if (this.currentQuestionIndex < this.totalQuestions) {
+            this.currentQuestion = this.questionsList[this.currentQuestionIndex];
+            document.getElementById('questionText').innerText = this.currentQuestion.question_text;
+            this.updateProgress();
+            this.startTimer();
+          } else {
+            console.log("Level questions finished. Switching to review mode.");
+            this.mode = "review";
+            this.loadReviewQuestions();
+          }
+        } else if (this.mode === "review") {
+          if (this.reviewQuestionIndex < Math.min(3, this.reviewQuestions.length)) {
+            this.currentQuestion = this.reviewQuestions[this.reviewQuestionIndex];
+            document.getElementById('questionText').innerText = this.currentQuestion.question_text;
+            this.updateReviewProgress();
+            this.startTimer();
+          } else {
+            console.log("Review questions finished. Calling endLevel().");
+            this.endLevel();
+          }
+        }
+      }
+      
+      updateProgress() {
+        document.getElementById('progressText').innerText = `Question: ${this.currentQuestionIndex + 1}/${this.totalQuestions} | Correct: ${this.correctCount}`;
+      }
+      
+      updateReviewProgress() {
+        document.getElementById('progressText').innerText = `Review: ${this.reviewQuestionIndex + 1}/${Math.min(3, this.reviewQuestions.length)} | Correct: ${this.correctCount}`;
+      }
+      
+      startTimer() {
+        this.timeLeft = 10;
+        document.getElementById('timerText').innerText = "Points: " + this.totalPoints;
+        if (this.timerEvent) this.timerEvent.remove();
+        this.timerEvent = this.time.addEvent({
+          delay: 1000,
+          callback: () => {
+            this.timeLeft--;
+            document.getElementById('timerText').innerText = "Points: " + this.totalPoints;
+            if (this.timeLeft <= 0 && !this.questionAnswered) {
+              this.questionAnswered = true;
+              this.updateLeitner(this.currentQuestion.id, false);
+              this.correctStreak = 0;
+              this.flashRedAndContinue("Time's up!");
+            }
+          },
+          loop: true
+        });
+      }
+      
+      loadReviewQuestions() {
+        fetch('/reviewQuestions', {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' }
+        })
+        .then(response => response.json())
+        .then(data => {
+          if (data.reviewQuestions.length === 0) {
+            console.log("No review questions due.");
+            this.endLevel("No questions to be reviewed.");
+          } else {
+            this.reviewQuestions = this.shuffle(data.reviewQuestions);
+            this.reviewQuestionIndex = 0;
+            this.loadNextQuestion();
+          }
+        })
+        .catch(err => {
+          console.error('Error fetching review questions:', err);
+          this.endLevel("Error fetching review questions.");
+        });
+      }
+      
+      processAnswer(userAnswer) {
+        if (this.questionAnswered) return;
+        if (this.timerEvent) this.timerEvent.remove();
+        let correct = (userAnswer !== null && userAnswer === this.currentQuestion.correct_answer);
+        if (correct) {
+          this.correctCount++;
+          this.correctStreak++;
+          let maxDistance = 800 - this.jumpTriggerDistance;
+          let distance = this.obstacle.x - this.jumpTriggerDistance;
+          let basePoints = Math.floor(((distance / maxDistance) * 999) * 1.1);
+          if (basePoints > 999) basePoints = 999;
+          if (basePoints < 0) basePoints = 0;
+          let multiplier = 1 + 0.10 * (this.correctStreak - 1);
+          let questionPoints = Math.floor(basePoints * multiplier);
+          this.currentQuestionPoints = questionPoints;
+          this.totalPoints += questionPoints;
+          if (this.obstacle.x > this.jumpTriggerDistance) {
+            this.pendingJump = true;
+          } else {
+            this.player.setVelocityY(-400);
+            let pointsText = this.add.text(this.player.x, this.player.y - 50, `+${this.currentQuestionPoints}`, { font: "24px Arial", fill: "#00ff00" }).setOrigin(0.5);
+            this.tweens.add({
+              targets: pointsText,
+              y: pointsText.y - 50,
+              alpha: 0,
+              duration: 1000,
+              ease: 'Linear',
+              onComplete: () => pointsText.destroy()
+            });
+          }
+          this.obstacle.body.checkCollision.none = true;
+          if (this.mode === "level") {
+            this.currentQuestionIndex++;
+          } else if (this.mode === "review") {
+            this.reviewQuestionIndex++;
+          }
+          this.waitingForSawOff = true;
+          this.questionAnswered = true;
+          this.updateLeitner(this.currentQuestion.id, true);
+        } else {
+          this.incorrectAnswer = true;
+          this.correctStreak = 0;
+        }
+      }
+      
+      updateLeitner(questionId, correct) {
+        fetch('/update_leitner', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question_id: questionId, correct: correct })
+        })
+        .then(response => response.json())
+        .then(data => console.log('Leitner updated:', data))
+        .catch(error => console.error('Error updating leitner progress:', error));
+      }
+      
+      flashRedAndContinue(message) {
+        let container = document.getElementById('game-container');
+        container.style.backgroundColor = 'rgba(255, 0, 0, 0.5)';
+        document.getElementById('questionText').innerText = message;
+        this.tweens.add({
+          targets: this.player,
+          alpha: 0,
+          duration: 300,
+          yoyo: true,
+          onComplete: () => { this.player.alpha = 1; }
+        });
+        this.time.delayedCall(500, () => { container.style.backgroundColor = ''; });
+      }
+      
+      onCollision(player, obstacle) {
+        if (this.collisionProcessed) return;
+        if (player.y > 345 && (this.incorrectAnswer || !this.questionAnswered)) {
+          this.collisionProcessed = true;
+          this.questionAnswered = true;
+          this.updateLeitner(this.currentQuestion.id, false);
+          this.correctStreak = 0;
+          if (this.mode === "level") {
+            this.currentQuestionIndex++;
+          } else if (this.mode === "review") {
+            this.reviewQuestionIndex++;
+          }
+          this.waitingForSawOff = true;
+          this.flashRedAndContinue("Missed!");
+        }
+      }
+
+      endLevel(optionalMessage) {
+          if (this.timerEvent) this.timerEvent.remove();
+          this.physics.pause();
+          console.log("endLevel() called. Total Points:", this.totalPoints);
+          let message;
+          if (optionalMessage) {
+            message = optionalMessage;
+          } else {
+            if (this.mode === "level") {
+              let passed = (this.totalPoints >= 8250);
+              message = passed ?
+                `Congratulations, you beat the level! Your score is ${this.totalPoints}.` :
+                `Sorry, you failed the level. Your score is ${this.totalPoints}.`;
+            } else {
+              message = `Review session complete! You answered ${this.correctCount} questions correctly.`;
+            }
+          }
+          // Always update high score for the 2D game regardless of mode.
+          this.update2DHighScore(this.totalPoints);
+          this.showPopup(message);
+        }
+
+
+      
+      // --- Integrated update2DHighScore method inside GameScene ---
+      update2DHighScore(finalScore) {
+        fetch('/update_high_score', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            game_type: "2d",           // For the 2D running game.
+            world_id: this.worldId,     // Dynamically set world_id.
+            level_id: this.currentLevel, // Level id remains dynamic.
+            score: finalScore
+          })
+        })
+        .then(response => response.json())
+        .then(data => {
+          console.log("2D Running High Score Updated:", data.high_score);
+        })
+        .catch(err => {
+          console.error("Error updating 2D running high score:", err);
+        });
+      }
+
+
+
+      
+      showPopup(message) {
+        console.log("Showing popup with message:", message);
+        document.getElementById('popupMessage').innerText = message;
+        document.getElementById('popup').style.display = "flex";
+      }
+    }
+    
+    document.getElementById('answerInput').addEventListener('keydown', function(event) {
+      if (event.key === 'Enter') {
+        let ans = this.value.trim();
+        this.value = '';
+        this.disabled = true;
+        let activeScene = phaserGame.scene.getScene("GameScene");
+        if (activeScene && activeScene.processAnswer) {
+          activeScene.processAnswer(ans);
+        }
+      }
+    });
+    
+    // The restart button returns the user to the dashboard.
+    document.getElementById('restartButton').addEventListener('click', function() {
+      window.location.href = "/dashboard";
+    });
+    
+    let startScene;
+    if (isReviewSession) {
+      startScene = GameScene;
+    } else {
+      startScene = MenuScene;
+    }
+    
+    const config = {
+      type: Phaser.AUTO,
+      width: 800,
+      height: 400,
+      parent: 'game-container',
+      backgroundColor: '#026bc6',
+      physics: {
+        default: 'arcade',
+        arcade: { gravity: { y: 500 }, debug: false }
+      },
+      scene: isReviewSession ? [GameScene] : [MenuScene, GameScene]
+    };
+    
+    let phaserGame = new Phaser.Game(config);
+  </script>
+</body>
+</html>

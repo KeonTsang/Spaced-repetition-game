@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Time Trial Game</title>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css?family=Roboto:400,500,700" rel="stylesheet">
+  <!-- GSAP Library and Plugins -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.11.3/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.11.3/Flip.min.js"></script>
+  <style>
+    /* Global styling with a dynamic gradient and subtle particles effect */
+    body {
+      font-family: 'Roboto', sans-serif;
+      margin: 0;
+      padding: 0;
+      background: linear-gradient(135deg, #ff9a9e 0%, #fad0c4 100%);
+      overflow: hidden;
+    }
+    .container {
+      max-width: 700px;
+      margin: 40px auto;
+      background: rgba(255, 255, 255, 0.98);
+      border-radius: 12px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+      padding: 30px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    /* Animated particle layer (confetti background) */
+    .particle {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      background-color: currentColor;
+      border-radius: 50%;
+      opacity: 0;
+    }
+    /* Start screen styling */
+    #startScreen {
+      margin-bottom: 20px;
+    }
+    #startBtn {
+      background: #28a745;
+      color: #fff;
+      border: none;
+      font-size: 28px;
+      padding: 16px 32px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: transform 0.3s ease;
+    }
+    #startBtn:hover {
+      transform: scale(1.05);
+    }
+    /* Game content styling */
+    #gameContent { display: none; }
+    #timer, #round, #score, #streak {
+      font-size: 22px;
+      margin: 10px 0;
+      color: #333;
+    }
+    /* The flashcard styling */
+    #card {
+      font-size: 24px;
+      margin: 20px auto;
+      padding: 20px;
+      width: 90%;
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      position: relative;
+      min-height: 100px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    /* Input and buttons styling */
+    #answerInput {
+      width: 70%;
+      padding: 12px;
+      font-size: 22px;
+      border: 2px solid #ccc;
+      border-radius: 6px;
+      margin-bottom: 20px;
+    }
+    #submitBtn {
+      background: #007BFF;
+      color: #fff;
+      border: none;
+      font-size: 22px;
+      padding: 12px 24px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.3s ease;
+      margin-left: 10px;
+    }
+    #submitBtn:hover { background: #0056b3; }
+    #feedback {
+      font-size: 22px;
+      margin-top: 20px;
+      color: #333;
+      min-height: 30px;
+    }
+    .nav-buttons { margin-top: 20px; }
+    .nav-buttons button {
+      background: #f39c12;
+      border: none;
+      color: #fff;
+      padding: 12px 24px;
+      font-size: 20px;
+      border-radius: 6px;
+      cursor: pointer;
+      margin: 5px;
+      transition: background 0.3s ease;
+    }
+    .nav-buttons button:hover { background: #d35400; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Start Screen -->
+    <div id="startScreen">
+      <h1>Time Trial Game</h1>
+      <button id="startBtn">Start Game</button>
+    </div>
+    <!-- Game Content -->
+    <div id="gameContent">
+      <div id="timer">Time Left: 60s</div>
+      <div id="round">Round: 1</div>
+      <div id="score">Score: 0</div>
+      <div id="streak">Streak: 0</div>
+      <div id="card">Loading question...</div>
+      <input type="text" id="answerInput" placeholder="Type your answer here" autocomplete="off">
+      <button id="submitBtn">Submit</button>
+      <div id="feedback"></div>
+      <div class="nav-buttons">
+        <button onclick="location.href='/dashboard'">Back to Dashboard</button>
+      </div>
+    </div>
+  </div>
+  
+  <script>
+    let timeLeft = 60, score = 0, streak = 0, currentRound = 1;
+    let currentQuestion = null, questionStartTime = 0, timerInterval;
+
+    // Start Game Event Handler
+    document.getElementById('startBtn').addEventListener('click', startGame);
+
+    function startGame() {
+      // Animate start screen fade-out
+      gsap.to("#startScreen", {duration: 0.5, opacity: 0, onComplete: () => {
+        document.getElementById('startScreen').style.display = 'none';
+        document.getElementById('gameContent').style.display = 'block';
+        document.getElementById('answerInput').focus();
+      }});
+      
+      // Start timer
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        document.getElementById('timer').innerText = 'Time Left: ' + timeLeft + 's';
+        document.getElementById('round').innerText = 'Round: ' + currentRound;
+        if(timeLeft <= 0) {
+          clearInterval(timerInterval);
+          endGame();
+        }
+      }, 1000);
+      
+      getQuestion();
+    }
+
+    // Fetch a new question from backend
+    function getQuestion() {
+      fetch('/get_time_trial_question?world_id=1')
+        .then(response => response.json())
+        .then(data => {
+          if(data.error) {
+            document.getElementById('card').innerText = data.error;
+          } else {
+            currentQuestion = data;
+            // Animate card flip in with new question
+            gsap.fromTo("#card", {rotationY: 90, opacity: 0}, {duration: 0.6, rotationY: 0, opacity: 1, ease: "power2.out"});
+            document.getElementById('card').innerText = data.question_text;
+            document.getElementById('answerInput').value = "";
+            document.getElementById('answerInput').focus();
+            questionStartTime = new Date().getTime();
+          }
+        })
+        .catch(err => console.error('Error fetching question:', err));
+    }
+
+    // Enable Enter key to submit answer
+    document.getElementById('answerInput').addEventListener('keypress', function(e) {
+      if(e.key === 'Enter') {
+        document.getElementById('submitBtn').click();
+      }
+    });
+
+    // Submit answer with animation and confetti effects for correct answers
+    document.getElementById('submitBtn').addEventListener('click', () => {
+      if(!currentQuestion) return;
+      const answer = document.getElementById('answerInput').value;
+      const responseTime = (new Date().getTime() - questionStartTime) / 1000;
+      const payload = {
+        question_id: currentQuestion.id,
+        answer: answer,
+        response_time: responseTime,
+        world_id: 0
+      };
+      fetch('/submit_answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+      .then(response => response.json())
+      .then(data => {
+        const feedbackDiv = document.getElementById('feedback');
+        if(data.correct) {
+          streak++;
+          score += Math.round(10 * (1 + streak * 0.1));
+          feedbackDiv.innerText = "Correct!";
+          // Animate card sliding right & then reset
+          gsap.to("#card", {duration: 0.5, x: 300, opacity: 0, ease: "power2.in", onComplete: () => {
+            showConfetti();
+            resetCard();
+          }});
+        } else {
+          streak = 0;
+          feedbackDiv.innerText = "Incorrect. The correct answer was: " + data.correct_answer;
+          // Animate card sliding left & then reset
+          gsap.to("#card", {duration: 0.5, x: -300, opacity: 0, ease: "power2.in", onComplete: resetCard});
+        }
+        document.getElementById('score').innerText = "Score: " + score;
+        document.getElementById('streak').innerText = "Streak: " + streak;
+        currentRound++;
+      })
+      .catch(err => console.error('Error submitting answer:', err));
+    });
+
+    // Reset card position and fetch next question
+    function resetCard() {
+      gsap.set("#card", {x: 0, opacity: 1});
+      getQuestion();
+    }
+
+    // Show confetti animation on correct answer
+    function showConfetti() {
+      // Create 20 confetti pieces
+      const container = document.querySelector('.container');
+      for (let i = 0; i < 20; i++) {
+        const confetti = document.createElement('div');
+        confetti.classList.add('particle');
+        // Random color from a set of bright colors
+        const colors = ['#f94144', '#f3722c', '#f8961e', '#90be6d', '#43aa8b', '#577590'];
+        confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+        // Set initial position near the card center
+        confetti.style.left = (Math.random() * 100) + '%';
+        confetti.style.top = '50%';
+        container.appendChild(confetti);
+        // Animate confetti using GSAP: random direction and fade out
+        gsap.to(confetti, {
+          duration: 1.5,
+          x: Math.random() * 300 - 150,
+          y: Math.random() * 200 - 100,
+          opacity: 0,
+          ease: "power1.out",
+          onComplete: () => confetti.remove()
+        });
+      }
+    }
+
+    
+
+    // End game and rebase session
+    function endGame() {
+      document.getElementById('submitBtn').disabled = true;
+      document.getElementById('answerInput').disabled = true;
+      document.getElementById('card').innerText = "Time's up!";
+      fetch('/end_session', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+        .then(response => response.json())
+        .then(data => {
+          console.log(data.message);
+          alert("Game over! Your final score: " + score);
+        })
+        .catch(err => {
+          console.error('Error ending session:', err);
+          alert("Game over! Your final score: " + score);
+        });
+    }
+  </script>
+</body>
+</html>

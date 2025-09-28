@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Cartoon Game Dashboard - Educator View</title>
+  <!-- Professional fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- Chart.js for graphs -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --primary-blue: #003366;
+      --secondary-blue: #336699;
+      --accent-blue: #004080;
+      --light-gray: #f2f2f2;
+      --medium-gray: #cccccc;
+      --dark-gray: #333333;
+    }
+    /* Global Styles for Educators */
+    body {
+      margin: 0;
+      padding: 0;
+      background: linear-gradient(135deg, var(--light-gray), #e6e6e6);
+      font-family: 'Roboto', sans-serif;
+      color: var(--dark-gray);
+    }
+    #dashboard {
+      max-width: 1200px;
+      margin: 20px auto;
+      background: #fff;
+      border-radius: 10px;
+      padding: 40px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+      position: relative;
+    }
+    header {
+      text-align: center;
+      border-bottom: 3px solid var(--primary-blue);
+      padding-bottom: 15px;
+      margin-bottom: 30px;
+      position: relative;
+    }
+    header h1 {
+      font-size: 42px;
+      color: var(--primary-blue);
+      margin: 0;
+    }
+    header h3 {
+      font-size: 22px;
+      color: var(--secondary-blue);
+      margin: 10px 0;
+    }
+
+    /* Toggle Buttons - Sleek and Professional */
+    .nav-buttons {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    .nav-buttons button, .nav-buttons a {
+      font-size: 18px;
+      padding: 12px 28px;
+      margin: 10px;
+      border: none;
+      border-radius: 30px;
+      background: linear-gradient(135deg, var(--secondary-blue), var(--accent-blue));
+      color: #fff;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.3s ease, transform 0.3s ease;
+    }
+    .nav-buttons button:hover, .nav-buttons a:hover {
+      background: var(--primary-blue);
+      transform: translateY(-2px);
+    }
+    /* Logout Button */
+    #logoutBtn {
+      font-size: 16px;
+      padding: 6px 12px;
+      border: none;
+      border-radius: 5px;
+      background: var(--primary-blue);
+      color: #fff;
+      cursor: pointer;
+      position: absolute;
+      top: 20px;
+      left: 20px;
+    }
+    /* Container for toggled content */
+    #contentContainer {
+      overflow: hidden;
+    }
+    .section-content {
+      transition: opacity 0.5s ease;
+    }
+    /* Panels */
+    .panel {
+      background: #fff;
+      padding: 20px;
+      border: 1px solid var(--medium-gray);
+      border-radius: 8px;
+      margin-bottom: 20px;
+    }
+    /* Section Headers */
+    .section-header {
+      font-size: 28px;
+      border-bottom: 2px solid var(--primary-blue);
+      padding-bottom: 5px;
+      margin-bottom: 15px;
+    }
+    /* Chart Container */
+    .chart-container {
+      max-width: 600px;
+      margin: auto;
+    }
+    /* Tables for Detailed Stats */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 20px;
+    }
+    table th, table td {
+      border: 1px solid var(--medium-gray);
+      padding: 10px;
+      text-align: center;
+    }
+    table th {
+      background: var(--secondary-blue);
+      color: #fff;
+    }
+    /* Explanation Text */
+    .explanation {
+      font-size: 14px;
+      color: var(--secondary-blue);
+      margin-bottom: 10px;
+    }
+
+  </style>
+</head>
+<body>
+  <div id="dashboard">
+    <header>
+      <h1>Educator Dashboard</h1>
+      <h3>Welcome, {{ current_user.username }}!</h3>
+      <div class="nav-buttons">
+        <a href="/dashboard?view=child">
+          <button class="toggle-button">Child View</button>
+        </a>
+        <a href="/dashboard?view=teacher">
+          <button class="toggle-button">Teacher View</button>
+        </a>
+      </div>
+
+      <a href="/logout"><button id="logoutBtn">Logout</button></a>
+    </header>
+    
+    <!-- Toggle Buttons for Switching Views -->
+    <div class="nav-buttons">
+      <button id="btnTimeTrial">Time Trial Progress</button>
+      <button id="btn2dRunning">2D Running Progress</button>
+    </div>
+    
+    <!-- Content Container -->
+    <div id="contentContainer">
+      <!-- Time Trial Section -->
+      <div id="timeTrialSection" class="section-content">
+        <!-- Time Trial Statistics -->
+        <div class="dashboard-section">
+          <div class="section-header">Time Trial Statistics</div>
+          <div class="panel">
+            <p>
+              <strong>Average EF:</strong> <span id="ttAvgEF">--</span>
+              <small>(Base EF starts at 2.5)</small>
+            </p>
+            <p><strong>Questions Answered:</strong> <span id="ttQuestionsAnswered">--</span></p>
+            <p><strong>Last Time Game Played:</strong> <span id="ttLastPlayed">--</span></p>
+            <div>
+              <strong>Worst Questions:</strong>
+              <ul id="worstQuestions">
+                <!-- Populated via JavaScript -->
+              </ul>
+            </div>
+          </div>
+        </div>
+        <!-- SM2 Progress Details -->
+        <div class="dashboard-section">
+          <div class="section-header">SM2 Progress Details</div>
+          <div class="panel">
+            <p class="explanation">
+              <strong>EF</strong>: Easiness Factor (indicates how easy the item is to remember; base is 2.5).
+              <strong>Repetition</strong>: Number of times answered correctly.
+              <strong>Interval</strong>: Gap until the next review (increases with each correct answer).
+              <strong>Next Due</strong>: Scheduled time for the next review.
+              <strong>Last Reviewed</strong>: When the question was last reviewed.
+            </p>
+            <table id="sm2ProgressTable">
+              <thead>
+                <tr>
+                  <th>Question</th>
+                  <th>EF</th>
+                  <th>Repetition</th>
+                  <th>Interval</th>
+                  <th>Next Due</th>
+                  <th>Last Reviewed</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- Rows inserted via JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <!-- Time Trial Graph: EF vs. Repetition -->
+        <div class="dashboard-section">
+          <div class="section-header">Time Trial: EF vs. Repetition</div>
+          <div class="panel">
+            <p class="explanation">
+              This scatter plot shows how the Easiness Factor (EF) of each question relates to its number of correct repetitions.
+              Using repetition (which can grow unbounded) as the x-axis avoids the clustering issue seen with interval values.
+            </p>
+            <div class="chart-container">
+              <canvas id="timeTrialGraph" width="600" height="400"></canvas>
+            </div>
+          </div>
+        </div>
+        <!-- High Scores for Time Trial (Non-2d) -->
+        <div class="dashboard-section">
+          <div class="section-header">High Scores (Time Trial)</div>
+          <div class="panel">
+            <table id="highScoresTable">
+              <thead>
+                <tr>
+                  <th>Game Type</th>
+                  <th>World ID</th>
+                  <th>Level</th>
+                  <th>Score</th>
+                  <th>Achieved At</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- High score rows inserted via JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 2D Running Section -->
+      <div id="twoDSection" class="section-content" style="display: none; opacity: 0;">
+        <!-- Leitner System Progress (Pie Chart) -->
+        <div class="dashboard-section">
+          <div class="section-header">Leitner System Progress</div>
+          <div class="panel">
+            <p class="explanation">
+              The Leitner system is a spaced-repetition method. Questions are sorted into boxes based on performance.
+              Questions in Box 1 are reviewed frequently, while those in Box 3 are reviewed less often.
+            </p>
+            <div class="chart-container">
+              <canvas id="leitnerChart" width="400" height="400"></canvas>
+            </div>
+          </div>
+        </div>
+        <!-- Leitner Due vs. Not Due Chart -->
+        <div class="dashboard-section">
+          <div class="section-header">Leitner: Due vs. Not Due</div>
+          <div class="panel">
+            <div class="chart-container">
+              <canvas id="leitnerDueChart" width="600" height="400"></canvas>
+            </div>
+          </div>
+        </div>
+        <!-- High Scores for 2D Running -->
+        <div class="dashboard-section">
+          <div class="section-header">High Scores (2D Running)</div>
+          <div class="panel">
+            <table id="highScores2dTable">
+              <thead>
+                <tr>
+                  <th>Level</th>
+                  <th>High Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- Rows inserted via JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <!-- Leitner Progress Table for 2D Running -->
+        <div class="dashboard-section">
+          <div class="section-header">Leitner Progress (2D Running)</div>
+          <div class="panel">
+            <table id="leitnerProgressTable">
+              <thead>
+                <tr>
+                  <th>Question</th>
+                  <th>Leitner Box</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- Rows inserted via JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Bottom Navigation Buttons -->
+    <div class="nav-buttons">
+      <a href="/time_trial"><button>Play Time Trial</button></a>
+      <a href="/game"><button>Play 2D Running</button></a>
+      <a href="/game?reviewSession=true"><button>Start Review Session</button></a>
+    </div>
+    
+    <script>
+      document.addEventListener('DOMContentLoaded', () => {
+        // --- Toggle Views with Smooth Fade ---
+        const btnTimeTrial = document.getElementById('btnTimeTrial');
+        const btn2dRunning = document.getElementById('btn2dRunning');
+        const timeTrialSection = document.getElementById('timeTrialSection');
+        const twoDSection = document.getElementById('twoDSection');
+        
+        function fadeOut(element, callback) {
+          element.style.opacity = 0;
+          setTimeout(() => {
+            element.style.display = 'none';
+            if (callback) callback();
+          }, 500);
+        }
+        
+        function fadeIn(element) {
+          element.style.display = 'block';
+          setTimeout(() => {
+            element.style.opacity = 1;
+          }, 10);
+        }
+        
+        btnTimeTrial.addEventListener('click', () => {
+          fadeOut(twoDSection, () => {
+            fadeIn(timeTrialSection);
+          });
+        });
+        
+        btn2dRunning.addEventListener('click', () => {
+          fadeOut(timeTrialSection, () => {
+            fadeIn(twoDSection);
+          });
+        });
+        
+        // --- Time Trial Section Functions ---
+        async function fetchTimeTrialStats() {
+          try {
+            const response = await fetch('/time_trial_stats', {
+              method: 'GET',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' }
+            });
+            if (!response.ok) throw new Error(`Error: ${response.statusText}`);
+            const data = await response.json();
+            console.log("Time Trial Stats:", data);
+            document.getElementById('ttQuestionsAnswered').textContent = data.questions_answered;
+            document.getElementById('ttLastPlayed').textContent = data.last_game_played || '--';
+            // Get average EF from /get_rank endpoint.
+            fetch('/get_rank', {
+              method: 'GET',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' }
+            })
+            .then(resp => resp.json())
+            .then(rankData => {
+              document.getElementById('ttAvgEF').textContent = rankData.average_ef || '--';
+            })
+            .catch(err => console.error(err));
+            
+            // Populate worst questions list.
+            const worstList = document.getElementById('worstQuestions');
+            worstList.innerHTML = '';
+            if (data.worst_questions && data.worst_questions.length) {
+              data.worst_questions.forEach(q => {
+                const li = document.createElement('li');
+                li.textContent = `${q.question_text} (EF: ${q.ef})`;
+                worstList.appendChild(li);
+              });
+            } else {
+              const li = document.createElement('li');
+              li.textContent = 'No data available.';
+              worstList.appendChild(li);
+            }
+          } catch (error) {
+            console.error('Error fetching time trial stats:', error);
+          }
+        }
+        
+        async function fetchSM2Progress() {
+          try {
+            const response = await fetch('/sm2_progress', {
+              method: 'GET',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' }
+            });
+            if (!response.ok) throw new Error(`Error: ${response.statusText}`);
+            const data = await response.json();
+            console.log("SM2 Progress Data:", data);
+            updateSM2ProgressTable(data.sm2Progress);
+            updateTimeTrialGraph(data.sm2Progress);
+          } catch (error) {
+            console.error('Error fetching SM2 progress:', error);
+          }
+        }
+        
+        function updateSM2ProgressTable(sm2Data) {
+          const tableBody = document.querySelector('#sm2ProgressTable tbody');
+          tableBody.innerHTML = '';
+          if (!sm2Data || !sm2Data.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 6;
+            td.textContent = 'No SM2 progress data available.';
+            tr.appendChild(td);
+            tableBody.appendChild(tr);
+            return;
+          }
+          sm2Data.forEach(item => {
+            const tr = document.createElement('tr');
+            const tdQuestion = document.createElement('td');
+            tdQuestion.textContent = item.question_text || 'N/A';
+            const tdEF = document.createElement('td');
+            tdEF.textContent = item.ef !== undefined ? item.ef : 'N/A';
+            const tdRepetition = document.createElement('td');
+            tdRepetition.textContent = item.repetition !== undefined ? item.repetition : 'N/A';
+            const tdInterval = document.createElement('td');
+            tdInterval.textContent = item.interval !== undefined ? item.interval : 'N/A';
+            const tdNextDue = document.createElement('td');
+            tdNextDue.textContent = item.next_trial || 'N/A';
+            const tdLastReviewed = document.createElement('td');
+            tdLastReviewed.textContent = item.last_reviewed || 'N/A';
+            tr.appendChild(tdQuestion);
+            tr.appendChild(tdEF);
+            tr.appendChild(tdRepetition);
+            tr.appendChild(tdInterval);
+            tr.appendChild(tdNextDue);
+            tr.appendChild(tdLastReviewed);
+            tableBody.appendChild(tr);
+          });
+        }
+        
+        // New: Time Trial Graph (Scatter Plot: EF vs. Repetition)
+        let timeTrialChart;
+        function updateTimeTrialGraph(sm2Data) {
+          const dataPoints = sm2Data
+            .filter(item => item.ef != null && item.repetition != null)
+            .map(item => ({ x: item.repetition, y: item.ef }));
+          const ctx = document.getElementById('timeTrialGraph').getContext('2d');
+          if (timeTrialChart) {
+            timeTrialChart.data.datasets[0].data = dataPoints;
+            timeTrialChart.update();
+          } else {
+            timeTrialChart = new Chart(ctx, {
+              type: 'scatter',
+              data: {
+                datasets: [{
+                  label: 'EF vs. Repetition',
+                  data: dataPoints,
+                  backgroundColor: 'rgba(51, 102, 153, 0.7)'
+                }]
+              },
+              options: {
+                scales: {
+                  x: {
+                    title: {
+                      display: true,
+                      text: 'Repetition (Correct Answers)'
+                    }
+                  },
+                  y: {
+                    title: {
+                      display: true,
+                      text: 'Easiness Factor (EF)'
+                    }
+                  }
+                },
+                plugins: {
+                  legend: { display: false }
+                }
+              }
+            });
+          }
+        }
+        
+        // High Scores for Time Trial using /all_high_scores (Non-2d)
+        async function fetchHighScores() {
+          try {
+            const response = await fetch('/all_high_scores', {
+              method: 'GET',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' }
+            });
+            if (!response.ok) throw new Error(`Error: ${response.statusText}`);
+            const data = await response.json();
+            console.log("High Scores Data (Non-2d):", data);
+            updateHighScoresTable(data.highScores, '#highScoresTable tbody');
+          } catch (error) {
+            console.error('Error fetching high scores:', error);
+          }
+        }
+        
+        function updateHighScoresTable(highScores, tableSelector) {
+          const tableBody = document.querySelector(tableSelector);
+          tableBody.innerHTML = '';
+          if (!highScores || !highScores.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 5;
+            td.textContent = 'No high scores available.';
+            tr.appendChild(td);
+            tableBody.appendChild(tr);
+            return;
+          }
+          highScores.forEach(score => {
+            const tr = document.createElement('tr');
+            const tdGameType = document.createElement('td');
+            tdGameType.textContent = score.game_type || 'N/A';
+            const tdWorldId = document.createElement('td');
+            tdWorldId.textContent = score.world_id !== undefined ? score.world_id : 'N/A';
+            const tdLevel = document.createElement('td');
+            tdLevel.textContent = score.level_id !== undefined ? score.level_id : 'N/A';
+            const tdScore = document.createElement('td');
+            tdScore.textContent = score.score !== undefined ? score.score : 'N/A';
+            const tdAchievedAt = document.createElement('td');
+            tdAchievedAt.textContent = score.achieved_at || 'N/A';
+            tr.appendChild(tdGameType);
+            tr.appendChild(tdWorldId);
+            tr.appendChild(tdLevel);
+            tr.appendChild(tdScore);
+            tr.appendChild(tdAchievedAt);
+            tableBody.appendChild(tr);
+          });
+        }
+        
+        // --- 2D Running Section Functions ---
+        let leitnerChart;
+        async function fetchLeitnerProgress() {
+          try {
+            const response = await fetch('/leitner_progress', {
+              method: 'GET',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' }
+            });
+            if (!response.ok) throw new Error(`Error: ${response.statusText}`);
+            const data = await response.json();
+            console.log("Leitner Progress:", data);
+            const boxCounts = { 1: 0, 2: 0, 3: 0 };
+            data.progress.forEach(item => {
+              if (boxCounts.hasOwnProperty(item.leitner_box)) {
+                boxCounts[item.leitner_box]++;
+              }
+            });
+            updateLeitnerChart(boxCounts);
+            updateLeitnerProgressTable(data.progress);
+            updateLeitnerDueChart(data.progress);
+          } catch (error) {
+            console.error('Error fetching Leitner progress:', error);
+          }
+        }
+        
+        function updateLeitnerChart(boxCounts) {
+          const ctx = document.getElementById('leitnerChart').getContext('2d');
+          const chartData = {
+            labels: ['Box 1', 'Box 2', 'Box 3'],
+            datasets: [{
+              data: [boxCounts[1], boxCounts[2], boxCounts[3]],
+              backgroundColor: ['#FFB74D', '#81C784', '#BA68C8']
+            }]
+          };
+          if (leitnerChart) {
+            leitnerChart.data.datasets[0].data = chartData.datasets[0].data;
+            leitnerChart.update();
+          } else {
+            leitnerChart = new Chart(ctx, {
+              type: 'pie',
+              data: chartData,
+              options: {
+                responsive: true,
+                plugins: {
+                  legend: { position: 'bottom' },
+                  title: { display: true, text: 'Leitner Box Distribution' }
+                }
+              }
+            });
+          }
+        }
+        
+        function updateLeitnerProgressTable(progressData) {
+          const tableBody = document.querySelector('#leitnerProgressTable tbody');
+          tableBody.innerHTML = '';
+          if (!progressData || !progressData.length) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 2;
+            td.textContent = 'No Leitner progress data available.';
+            tr.appendChild(td);
+            tableBody.appendChild(tr);
+            return;
+          }
+          progressData.forEach(item => {
+            const tr = document.createElement('tr');
+            const tdQuestion = document.createElement('td');
+            tdQuestion.textContent = item.question_text || 'N/A';
+            const tdBox = document.createElement('td');
+            tdBox.textContent = item.leitner_box !== undefined ? item.leitner_box : 'N/A';
+            tr.appendChild(tdQuestion);
+            tr.appendChild(tdBox);
+            tableBody.appendChild(tr);
+          });
+        }
+        
+        // New: Leitner Due vs. Not Due Bar Chart (Only in 2D Running)
+        let leitnerDueChart;
+        function updateLeitnerDueChart(progressData) {
+          const boxes = { 1: { due: 0, notDue: 0 }, 2: { due: 0, notDue: 0 }, 3: { due: 0, notDue: 0 } };
+          progressData.forEach(item => {
+            const box = item.leitner_box;
+            if (box in boxes) {
+              if (item.due) {
+                boxes[box].due++;
+              } else {
+                boxes[box].notDue++;
+              }
+            }
+          });
+          const labels = ['Box 1', 'Box 2', 'Box 3'];
+          const dueData = labels.map((_, index) => boxes[index+1].due);
+          const notDueData = labels.map((_, index) => boxes[index+1].notDue);
+          const ctx = document.getElementById('leitnerDueChart').getContext('2d');
+          if (leitnerDueChart) {
+            leitnerDueChart.data.datasets[0].data = dueData;
+            leitnerDueChart.data.datasets[1].data = notDueData;
+            leitnerDueChart.update();
+          } else {
+            leitnerDueChart = new Chart(ctx, {
+              type: 'bar',
+              data: {
+                labels: labels,
+                datasets: [
+                  {
+                    label: 'Due',
+                    data: dueData,
+                    backgroundColor: 'rgba(255, 183, 77, 0.7)'
+                  },
+                  {
+                    label: 'Not Due',
+                    data: notDueData,
+                    backgroundColor: 'rgba(129, 199, 132, 0.7)'
+                  }
+                ]
+              },
+              options: {
+                scales: {
+                  x: {
+                    title: {
+                      display: true,
+                      text: 'Leitner Box'
+                    }
+                  },
+                  y: {
+                    title: {
+                      display: true,
+                      text: 'Number of Questions'
+                    },
+                    beginAtZero: true
+                  }
+                }
+              }
+            });
+          }
+        }
+        
+        // 2D Running High Scores using /get_high_score for levels 1-3 with game_type=2d
+        async function fetchHighScores2d() {
+          const levels = [1, 2, 3];
+          const tableBody = document.querySelector('#highScores2dTable tbody');
+          tableBody.innerHTML = '';
+          for (const level of levels) {
+            try {
+              const response = await fetch(`/get_high_score?level_id=${level}&game_type=2d`, {
+                method: 'GET',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' }
+              });
+              if (!response.ok) throw new Error(`Error: ${response.statusText}`);
+              const data = await response.json();
+              const tr = document.createElement('tr');
+              const tdLevel = document.createElement('td');
+              tdLevel.textContent = level;
+              const tdScore = document.createElement('td');
+              tdScore.textContent = data.high_score;
+              tr.appendChild(tdLevel);
+              tr.appendChild(tdScore);
+              tableBody.appendChild(tr);
+            } catch (error) {
+              console.error(`Error fetching 2D high score for level ${level}:`, error);
+            }
+          }
+        }
+        
+        // Initialize all sections.
+        fetchTimeTrialStats();
+        fetchSM2Progress();
+        fetchHighScores(); // Time Trial High Scores (Non-2d)
+        fetchLeitnerProgress();
+        fetchHighScores2d();
+      });
+    </script>
+    
+  </div>
+</body>
+</html>
